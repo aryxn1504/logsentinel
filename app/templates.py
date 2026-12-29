@@ -6,12 +6,12 @@ import hashlib
 import re
 from collections import Counter
 
-# Order matters: match UUIDs/IPs/paths/hex before generic numbers
+# Order matters: match prefixed UUIDs/IPs/paths/hex before generic IDs and numbers
 MASK_PATTERNS: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"), "<UUID>"),
+    (re.compile(r"\b(?:(?:req|usr|tx)_)?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"), "<UUID>"),
     (re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b"), "<IP>"),
     (re.compile(r"\b0x[0-9a-fA-F]+\b"), "<HEX>"),
-    (re.compile(r"req_[a-zA-Z0-9]+|usr_[a-zA-Z0-9]+|tx_[a-zA-Z0-9]+"), "<ID>"),
+    (re.compile(r"\b(?:req|usr|tx)_[a-zA-Z0-9]+\b"), "<ID>"),
     (re.compile(r"/[a-zA-Z0-9_\-./]+"), "<PATH>"),
     (re.compile(r"\b\d+(?:\.\d+)?\s*(?:ms|s|kb|mb|gb)?\b", re.I), "<NUM>"),
 ]
