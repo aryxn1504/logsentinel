@@ -1,0 +1,44 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8001:8000"
+    environment:
+      REDIS_URL: "redis://redis:6379"
+      PORT: "8000"
+    env_file:
+      - .env.example
+    depends_on:
+      redis:
+        condition: service_healthy
+      timescaledb:
+        condition: service_healthy
+    volumes:
+      - logsentinel_data:/app/data
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    environment:
+      POSTGRES_USER: sentinel
+      POSTGRES_PASSWORD: sentinel
+      POSTGRES_DB: logsentinel
+    volumes:
+      - tsdb_data:/var/lib/postgresql/data
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentinel -d logsentinel"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  logsentinel_data:
+  tsdb_data:

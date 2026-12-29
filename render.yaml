@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: logsentinel
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: LOGSENTINEL_WINDOW_SIZE
+        value: "25"
+      - key: LOGSENTINEL_ALERT_COOLDOWN
+        value: "20"
+      - key: LOGSENTINEL_ANOMALY_THRESHOLD
+        value: "0.58"
