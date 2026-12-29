@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>LogSentinel — Real-Time Log Anomaly Detection</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --panel: #0a0a0c;
+      --panel2: #121216;
+      --ink: #fafafa;
+      --muted: #a1a1aa;
+      --line: #27272a;
+      --accent: #2ef2c8;
+      --blue: #60a5fa;
+      --red: #f87171;
+      --amber: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--ink);
+      font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      overflow-x: hidden;
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .wrap { width: min(1180px, calc(100% - 40px)); margin: 0 auto; padding: 26px 0 60px; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 14px; padding-bottom: 20px; border-bottom: 1px solid var(--line); margin-bottom: 22px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
+      border: 1px solid var(--accent); color: var(--accent); font-weight: 700; font-size: 13px; background: #07211c;
+    }
+    h1 { font-size: 20px; margin: 0; letter-spacing: -.03em; }
+    .sub { font-size: 12px; color: var(--muted); }
+    .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line);
+      background: var(--panel); font-size: 11px; color: var(--muted);
+    }
+    .pill b { color: var(--accent); }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin-bottom: 18px; }
+    .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .12em; color: var(--accent); margin: 0 0 12px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .btn {
+      border: 1px solid var(--line); background: var(--panel2); color: var(--ink);
+      border-radius: 8px; padding: 9px 13px; font: 600 12.5px/1 inherit; cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.primary { background: var(--accent); color: #000; border-color: transparent; }
+    .btn.danger { border-color: #ef444466; color: #fca5a5; }
+    .btn.small { padding: 5px 9px; font-size: 11px; }
+    .grid { display: grid; grid-template-columns: 1.25fr .75fr; gap: 18px; align-items: start; }
+    canvas { width: 100%; height: 220px; display: block; border-radius: 8px; background: #060608; border: 1px solid var(--line); }
+    .alert {
+      background: #060608; border: 1px solid var(--line); border-left: 3px solid var(--red);
+      border-radius: 9px; padding: 12px 14px; margin-top: 10px; font-size: 13px;
+    }
+    .alert.ack { opacity: .55; border-left-color: var(--line); }
+    .alert-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; font-size: 12px; }
+    .sev { padding: 2px 7px; border-radius: 5px; font-size: 10px; font-weight: 700; text-transform: uppercase; }
+    .sev.critical { background: #7f1d1d55; color: #fca5a5; border: 1px solid #ef444455; }
+    .sev.high { background: #78350f55; color: #fcd34d; border: 1px solid #f59e0b55; }
+    .sev.medium { background: #1e3a8a55; color: #93c5fd; border: 1px solid #3b82f655; }
+    .sev.low { background: #27272a; color: #d4d4d8; }
+    .tpl {
+      padding: 8px 10px; border-radius: 7px; background: var(--panel2); border: 1px solid var(--line);
+      font-size: 11.5px; margin-top: 7px; word-break: break-word;
+    }
+    .tpl.rare { border-color: #fbbf2455; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 10px; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+    tr.best td:first-child { color: var(--accent); font-weight: 700; }
+    .hint { font-size: 12px; color: var(--muted); }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo mono">LS</div>
+        <div>
+          <h1>LogSentinel</h1>
+          <div class="sub">Real-Time Log Anomaly Detection · Isolation Forest + Streaming Features</div>
+        </div>
+      </div>
+      <div class="pills mono">
+        <span class="pill">stream: <b id="pStream">—</b></span>
+        <span class="pill">model: <b id="pModel">—</b></span>
+        <span class="pill">templates: <b id="pTpls">0</b></span>
+      </div>
+    </header>
+
+    <div class="card">
+      <h2 class="mono">01 / Inject Live Traffic &amp; Chaos Incidents</h2>
+      <div class="row">
+        <button class="btn primary" onclick="inject('healthy')">+ Healthy Window</button>
+        <button class="btn danger" onclick="inject('latency_spike')">DB Latency Spike</button>
+        <button class="btn danger" onclick="inject('error_storm')">5xx Error Storm</button>
+        <button class="btn danger" onclick="inject('crash_loop')">Rare Crash Loop</button>
+        <button class="btn danger" onclick="inject('auth_burst')">Auth Brute-Force Burst</button>
+        <button class="btn danger" onclick="inject('subtle_degradation')">Subtle Degradation</button>
+      </div>
+      <div class="hint" id="injectMsg" style="margin-top:8px;">Baseline trained on 18 healthy windows. Inject an incident to watch Isolation Forest + Z-Score detect and explain it live.</div>
+    </div>
+
+    <div class="grid">
+      <div>
+        <div class="card">
+          <h2 class="mono">02 / Sliding-Window Latency (p95) &amp; Anomaly Score</h2>
+          <canvas id="chart" width="680" height="220"></canvas>
+          <div class="hint mono" style="margin-top:8px;">
+            <span style="color:#2ef2c8;">■ p95 latency (ms)</span> &nbsp;·&nbsp;
+            <span style="color:#60a5fa;">■ anomaly score (0–100)</span> &nbsp;·&nbsp;
+            <span style="color:#f87171;">● anomaly detected</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <h2 class="mono" style="margin:0;">03 / Incident Replay Benchmark (44 Eval Windows)</h2>
+            <button class="btn primary" id="benchBtn" onclick="runBench()">Run ML Benchmark</button>
+          </div>
+          <div id="benchArea" class="hint" style="margin-top:10px;">Compares static thresholds, rolling z-score, and hybrid Isolation Forest across 4 incident types.</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <h2 class="mono">04 / Root-Cause Alerts</h2>
+          <div id="alertsArea" class="hint">No incidents triggered yet.</div>
+        </div>
+        <div class="card">
+          <h2 class="mono">05 / Mined Log Templates</h2>
+          <div id="tplArea" class="hint">Loading templates...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+    function drawChart(windows) {
+      const c = $('chart');
+      const rect = c.getBoundingClientRect();
+      const w = Math.max(320, Math.round(rect.width || 680));
+      const h = 220;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      c.width = w * dpr; c.height = h * dpr;
+      const ctx = c.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      if (!windows.length) return;
+      const pad = 26;
+      const maxLat = Math.max(250, ...windows.map((x) => x.latency_p95)) * 1.1;
+      const xOf = (i) => pad + (i / Math.max(windows.length - 1, 1)) * (w - pad * 2);
+
+      // grid lines
+      ctx.strokeStyle = '#1f1f23'; ctx.lineWidth = 1;
+      for (let g = 0; g < 4; g++) {
+        const y = pad + (g / 3) * (h - pad * 2);
+        ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(w - pad, y); ctx.stroke();
+      }
+
+      // p95 latency line (#2ef2c8)
+      ctx.beginPath(); ctx.strokeStyle = '#2ef2c8'; ctx.lineWidth = 2;
+      windows.forEach((win, i) => {
+        const y = h - pad - (win.latency_p95 / maxLat) * (h - pad * 2);
+        i === 0 ? ctx.moveTo(xOf(i), y) : ctx.lineTo(xOf(i), y);
+      });
+      ctx.stroke();
+
+      // anomaly score line (#60a5fa)
+      ctx.beginPath(); ctx.strokeStyle = '#60a5fa'; ctx.lineWidth = 1.6;
+      windows.forEach((win, i) => {
+        const y = h - pad - win.anomaly_score * (h - pad * 2);
+        i === 0 ? ctx.moveTo(xOf(i), y) : ctx.lineTo(xOf(i), y);
+      });
+      ctx.stroke();
+
+      // anomaly dots
+      windows.forEach((win, i) => {
+        if (!win.is_anomaly) return;
+        const y = h - pad - win.anomaly_score * (h - pad * 2);
+        ctx.beginPath(); ctx.arc(xOf(i), y, 5, 0, Math.PI * 2);
+        ctx.fillStyle = '#f87171'; ctx.fill();
+      });
+
+      ctx.fillStyle = '#71717a'; ctx.font = '10px ui-monospace, monospace';
+      ctx.fillText(`${Math.round(maxLat)}ms`, 4, pad + 3);
+      ctx.fillText('0ms', 4, h - pad + 3);
+    }
+
+    async function refresh() {
+      const [h, w, a, t] = await Promise.all([
+        fetch('/health').then((r) => r.json()),
+        fetch('/api/windows?limit=36').then((r) => r.json()),
+        fetch('/api/alerts?limit=15').then((r) => r.json()),
+        fetch('/api/templates?limit=8').then((r) => r.json()),
+      ]);
+      $('pStream').textContent = h.stream_backend;
+      $('pModel').textContent = h.model_fitted ? `IF(${h.baseline_windows}w)` : 'warmup';
+      $('pTpls').textContent = h.templates_tracked;
+      drawChart(w.windows);
+
+      $('alertsArea').innerHTML = a.alerts.length
+        ? a.alerts.map((al) => `
+            <div class="alert ${al.acknowledged ? 'ack' : ''}">
+              <div class="alert-head mono">
+                <div><span class="sev ${al.severity}">${al.severity}</span> <b>${esc(al.service)}</b> · ${esc(al.anomaly_type)}</div>
+                <span style="color:var(--accent);">score ${al.anomaly_score}</span>
+              </div>
+              <div style="font-size:12px;color:#d4d4d8;">${al.reasons.map((r) => `• ${esc(r)}`).join('<br>')}</div>
+              ${al.sample_error ? `<div class="hint mono" style="margin-top:5px;">"${esc(al.sample_error)}"</div>` : ''}
+              ${al.acknowledged
+                ? '<div class="hint mono" style="margin-top:6px;">✓ Acknowledged</div>'
+                : `<button class="btn small" style="margin-top:7px;" onclick="ackAlert('${al.alert_id}')">Acknowledge</button>`}
+            </div>
+          `).join('')
+        : '<div class="hint">No incidents triggered yet.</div>';
+
+      $('tplArea').innerHTML = t.templates.map((tp) => `
+        <div class="tpl mono ${tp.is_rare ? 'rare' : ''}">
+          <span style="color:${tp.is_rare ? 'var(--amber)' : 'var(--accent)'};">${tp.is_rare ? 'RARE' : tp.count + 'x'}</span>
+          ${esc(tp.template)}
+        </div>
+      `).join('');
+    }
+
+    async function inject(type) {
+      $('injectMsg').textContent = `Injecting ${type}...`;
+      const url = type === 'healthy' ? '/api/simulate/baseline' : '/api/simulate/incident';
+      const opts = type === 'healthy'
+        ? { method: 'POST' }
+        : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ incident_type: type }) };
+      const res = await fetch(url, opts).then((r) => r.json());
+      const scored = res.windows_scored?.[0];
+      if (scored) {
+        const v = scored.verdict;
+        $('injectMsg').innerHTML = v.is_anomaly
+          ? `<b style="color:#f87171;">ANOMALY DETECTED</b> (${v.severity}) · ${esc(v.anomaly_type)} · score ${v.anomaly_score} · z=${v.zscore_max}`
+          : `<b style="color:#2ef2c8;">NORMAL</b> · score ${v.anomaly_score} · p95=${scored.window.latency_p95}ms`;
+      }
+      await refresh();
+    }
+
+    async function ackAlert(id) {
+      await fetch(`/api/alerts/${id}/ack`, { method: 'POST' });
+      await refresh();
+    }
+
+    async function runBench() {
+      $('benchBtn').disabled = true;
+      try {
+        const res = await fetch('/api/benchmark/run', { method: 'POST' }).then((r) => r.json());
+        const rows = res.detectors.map((d) => `
+          <tr class="${d.detector === res.best_detector ? 'best' : ''}">
+            <td class="mono">${d.detector}${d.detector === res.best_detector ? ' ★' : ''}</td>
+            <td class="mono">${d.tp}</td>
+            <td class="mono">${d.fp}</td>
+            <td class="mono">${d.fn}</td>
+            <td class="mono">${(d.precision * 100).toFixed(1)}%</td>
+            <td class="mono">${(d.recall * 100).toFixed(1)}%</td>
+            <td class="mono">${d.f1.toFixed(3)}</td>
+            <td class="mono">${(d.false_alarm_rate * 100).toFixed(1)}%</td>
+            <td class="mono">${d.avg_latency_ms} ms</td>
+          </tr>
+        `).join('');
+        $('benchArea').innerHTML = `
+          <div class="hint mono">train: ${res.train_windows} healthy windows · eval: ${res.eval_windows} (${res.healthy} healthy, ${res.incidents} incidents)</div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>Detector</th><th>TP</th><th>FP</th><th>FN</th><th>Precision</th><th>Recall</th><th>F1</th><th>FAR</th><th>Avg Lat</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        `;
+      } finally {
+        $('benchBtn').disabled = false;
+      }
+    }
+
+    window.addEventListener('resize', refresh);
+    refresh();
+  </script>
+</body>
+</html>
